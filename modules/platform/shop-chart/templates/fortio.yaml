@@ -1,0 +1,20 @@
+# Load generator. demo/scenario.sh runs `fortio load` inside it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fortio
+  namespace: load
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: fortio }
+  template:
+    metadata:
+      labels: { app: fortio }
+    spec:
+      containers:
+        - name: fortio
+          image: {{ .Values.fortioImage }}
+          args: ["server"]
+          resources:
+            requests: { cpu: 100m, memory: 32Mi }

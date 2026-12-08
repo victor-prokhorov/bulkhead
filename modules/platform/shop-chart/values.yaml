@@ -1,0 +1,31 @@
+image: ""                            # apps/shop; set by Terraform
+postgresImage: postgres:18.7-alpine
+fortioImage: fortio/fortio:1.77.0
+
+# Same image, three Deployments. `api` serves every route (the monolith). The
+# HTTPRoute sends all traffic to it until `demo/bulkhead.sh pods on` splits by path.
+api:
+  replicas: 2
+  # The pod's CPU budget. Every route in the pod shares it.
+  resources:
+    requests: { cpu: 250m, memory: 32Mi }
+    limits:   { cpu: 500m, memory: 128Mi }
+  env:
+    DB_POOLS: shared        # demo/bulkhead.sh db on -> split
+    POOL_SIZE: "10"         # shared pool: connections per pod
+    POOL_TIMEOUT_MS: "5000" # shared pool: how long a request queues for a connection
+    CHECKOUT_POOL_SIZE: "6"
+    CHECKOUT_POOL_TIMEOUT_MS: "5000"
+    REPORTS_POOL_SIZE: "4"
+    REPORTS_POOL_TIMEOUT_MS: "50"  # compartment full -> 503 almost at once
+    REPORT_SECONDS: "2"     # how long the slow report query runs
+    EXPORT_ROUNDS: "4000000"  # CPU work per /export: about 0.2 s of one core
+
+apiCheckout:
+  replicas: 2
+apiReports:
+  replicas: 1
+
+recommendations:
+  capacity: 4      # slots: requests served at the same time
+  latencyMs: 100   # per request -> 40 requests/s at most

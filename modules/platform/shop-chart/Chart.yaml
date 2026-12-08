@@ -1,0 +1,5 @@
+apiVersion: v2
+name: shop
+description: A shop API, its Postgres and a recommendations service, with every bulkhead switched off.
+type: application
+version: 0.1.0

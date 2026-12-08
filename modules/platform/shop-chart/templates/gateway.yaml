@@ -1,0 +1,28 @@
+# The way in: an Istio-managed Envoy (Deployment + Service `shop-istio`).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shop
+  namespace: shop
+  annotations:
+    networking.istio.io/service-type: ClusterIP   # kind has no load balancer
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces: { from: Same }
+---
+# Monolith routing: every path to `api`. demo/bulkhead.sh pods on replaces it
+# with demo/bulkheads/routes-split.yaml.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  parentRefs: [{ name: shop }]
+  rules:
+    - backendRefs: [{ name: api, port: 80 }]

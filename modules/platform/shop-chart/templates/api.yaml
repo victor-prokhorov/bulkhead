@@ -1,0 +1,55 @@
+{{- /* The same image and config, deployed three times. Only name and replicas differ. */}}
+{{- $deployments := list
+      (dict "name" "api"          "replicas" .Values.api.replicas)
+      (dict "name" "api-checkout" "replicas" .Values.apiCheckout.replicas)
+      (dict "name" "api-reports"  "replicas" .Values.apiReports.replicas) }}
+{{- range $deployments }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .name }}
+  namespace: shop
+spec:
+  replicas: {{ .replicas }}
+  selector:
+    matchLabels: { app: {{ .name }} }
+  template:
+    metadata:
+      labels: { app: {{ .name }} }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ $.Values.postgresImage }}
+          command: ["sh", "-c", "until pg_isready -h postgres -U shop; do sleep 1; done"]
+      containers:
+        - name: api
+          image: {{ $.Values.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/api"]
+          env:
+            - { name: DATABASE_URL, value: "postgres://shop:shop@postgres:5432/shop" }
+            - { name: RECOMMENDATIONS_URL, value: "http://recommendations/" }
+            {{- range $k, $v := $.Values.api.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 2
+          resources: {{ toJson $.Values.api.resources }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  namespace: shop
+spec:
+  selector: { app: {{ .name }} }
+  ports:
+    - { name: http, port: 80, targetPort: 8080 }
+{{- end }}

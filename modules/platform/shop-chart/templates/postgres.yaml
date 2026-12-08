@@ -1,0 +1,68 @@
+# One Postgres for everyone. A demo database: no volume, data is reseeded on restart.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: shop
+data:
+  init.sql: |
+    CREATE TABLE products (
+      id          int PRIMARY KEY,
+      name        text NOT NULL,
+      price_cents int  NOT NULL
+    );
+    INSERT INTO products
+      SELECT i, 'product ' || i, 100 + (i * 37) % 10000 FROM generate_series(1, 1000) i;
+
+    CREATE TABLE orders (
+      id          bigserial PRIMARY KEY,
+      product_id  int NOT NULL REFERENCES products,
+      total_cents int NOT NULL,
+      created_at  timestamptz NOT NULL DEFAULT now()
+    );
+    INSERT INTO orders (product_id, total_cents)
+      SELECT 1 + i % 1000, 100 + (i * 37) % 10000 FROM generate_series(1, 100000) i;
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: shop
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgresImage }}
+          args: ["-c", "max_connections=200"]
+          env:
+            - { name: POSTGRES_USER, value: shop }
+            - { name: POSTGRES_PASSWORD, value: shop }
+            - { name: POSTGRES_DB, value: shop }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "shop"] }
+            periodSeconds: 2
+          volumeMounts:
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+      volumes:
+        - name: init
+          configMap: { name: postgres-init }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: shop
+spec:
+  selector: { app: postgres }
+  ports:
+    - { name: tcp-postgres, port: 5432 }

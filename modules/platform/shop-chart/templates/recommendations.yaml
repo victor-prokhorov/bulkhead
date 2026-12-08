@@ -1,0 +1,62 @@
+# A dependency with fixed capacity (see apps/shop/src/bin/recommendations.rs).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recommendations
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: recommendations }
+  template:
+    metadata:
+      labels: { app: recommendations }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: recommendations
+          image: {{ .Values.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/recommendations"]
+          env:
+            - { name: CAPACITY, value: {{ .Values.recommendations.capacity | quote }} }
+            - { name: LATENCY_MS, value: {{ .Values.recommendations.latencyMs | quote }} }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 2
+          resources:
+            requests: { cpu: 50m, memory: 16Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recommendations
+  namespace: shop
+  labels:
+    # Calls to this Service go through the waypoint (Envoy), where the
+    # DestinationRule's connection pool limits apply (demo/bulkhead.sh deps on).
+    istio.io/use-waypoint: waypoint
+spec:
+  selector: { app: recommendations }
+  ports:
+    - { name: http, port: 80, targetPort: 8080 }
+---
+# Waypoint: an Envoy proxy that Istio deploys for the namespace. It handles L7
+# policy for the Services that opt in (above).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: waypoint
+  namespace: shop
+  labels:
+    istio.io/waypoint-for: service
+spec:
+  gatewayClassName: istio-waypoint
+  listeners:
+    - name: mesh
+      port: 15008
+      protocol: HBONE

@@ -1,0 +1,18 @@
+# Kubernetes-layer bulkhead: the same image as two Deployments, routed by path.
+# Checkout pods and report pods have separate CPU limits, separate DB pools and
+# separate replica counts. A busy report pod cannot slow a checkout pod.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  parentRefs: [{ name: shop }]
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: /checkout } }]
+      backendRefs: [{ name: api-checkout, port: 80 }]
+    - matches:
+        - path: { type: PathPrefix, value: /report }
+        - path: { type: PathPrefix, value: /export }
+      backendRefs: [{ name: api-reports, port: 80 }]
+    - backendRefs: [{ name: api, port: 80 }]

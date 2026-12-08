@@ -1,0 +1,13 @@
+# In the mesh: ztunnel carries traffic for pods in `shop`; the waypoint adds L7.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    istio.io/dataplane-mode: ambient
+---
+# The load generator stays outside the mesh, like a client on the internet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: load

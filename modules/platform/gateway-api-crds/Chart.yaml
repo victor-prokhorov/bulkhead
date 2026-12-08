@@ -1,0 +1,8 @@
+apiVersion: v2
+name: gateway-api-crds
+description: >-
+  Kubernetes Gateway API CRDs (standard channel), vendored from
+  https://github.com/kubernetes-sigs/gateway-api/releases/tag/v1.7.0
+  Needed for Istio waypoints (L7) and HTTPRoute retries.
+type: application
+version: 1.7.0

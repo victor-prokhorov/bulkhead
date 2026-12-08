@@ -1,0 +1,8 @@
+target/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!platforms/kind/terraform.tfvars
+kubeconfig
+crash.log
